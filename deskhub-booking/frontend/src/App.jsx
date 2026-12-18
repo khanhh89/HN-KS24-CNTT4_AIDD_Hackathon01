@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { checkInBooking, createBooking, fetchBookings, fetchHealth, fetchZones } from "./api/bookingsApi";
+import {
+  checkInBooking,
+  createBooking,
+  extendBooking,
+  fetchBookings,
+  fetchExtensionHistory,
+  fetchHealth,
+  fetchZones,
+} from "./api/bookingsApi";
 
 const INITIAL_FORM = {
   zoneId: "1",
@@ -24,6 +32,9 @@ export default function App() {
   const [form, setForm] = useState(INITIAL_FORM);
   const [filters, setFilters] = useState({ status: "", q: "", zoneType: "" });
   const [banner, setBanner] = useState(null);
+  const [extendTargetId, setExtendTargetId] = useState(null);
+  const [extraDaysInput, setExtraDaysInput] = useState("1");
+  const [historyModal, setHistoryModal] = useState(null);
 
   async function refreshList(nextFilters = filters) {
     try {
@@ -65,6 +76,27 @@ export default function App() {
       await checkInBooking(id);
       setBanner({ type: "ok", text: `Đã check-in đơn #${id}` });
       await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleExtendSubmit(id) {
+    try {
+      const data = await extendBooking(id, Number(extraDaysInput));
+      setBanner({ type: "ok", text: `Đã gia hạn đơn #${id} (phí ${money(data.fee)})` });
+      setExtendTargetId(null);
+      setHistoryModal({ bookingId: id, history: data.history || [] });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleShowHistory(id) {
+    try {
+      const data = await fetchExtensionHistory(id);
+      setHistoryModal({ bookingId: id, history: data.history || [] });
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
@@ -141,12 +173,72 @@ export default function App() {
                       Check-in
                     </button>
                   )}
+                  {(booking.status === "RESERVED" || booking.status === "ACTIVE") && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExtendTargetId(booking.id);
+                          setExtraDaysInput("1");
+                        }}
+                      >
+                        Gia hạn
+                      </button>
+                      {extendTargetId === booking.id && (
+                        <span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="10"
+                            value={extraDaysInput}
+                            onChange={(e) => setExtraDaysInput(e.target.value)}
+                            style={{ width: "60px", marginLeft: "4px" }}
+                          />
+                          <button type="button" onClick={() => handleExtendSubmit(booking.id)}>
+                            Xác nhận
+                          </button>
+                        </span>
+                      )}
+                    </>
+                  )}
+                  <button type="button" onClick={() => handleShowHistory(booking.id)}>
+                    Lịch sử
+                  </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {historyModal && (
+        <div className="card">
+          <h3>Lịch sử gia hạn đơn #{historyModal.bookingId}</h3>
+          {historyModal.history.length === 0 ? (
+            <p>Chưa có lịch sử gia hạn.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Ngày gia hạn</th><th>Kỳ cũ</th><th>Kỳ mới</th><th>Số ngày</th><th>Phí</th>
+                </tr>
+              </thead>
+              <tbody>
+                {historyModal.history.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.extendedDate}</td>
+                    <td>{item.previousEndDate}</td>
+                    <td>{item.newEndDate}</td>
+                    <td>+{item.extraDays}</td>
+                    <td>{money(item.fee)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <button type="button" onClick={() => setHistoryModal(null)}>Đóng</button>
+        </div>
+      )}
     </div>
   );
 }
