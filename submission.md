@@ -1,8 +1,8 @@
 # PHIẾU NỘP BÀI – HACKATHON 01
 
 - **Mã đề:** 13
-- **Họ và tên:**
-- **Lớp:**
+- **Họ và tên:*Đào Xuân Khánh*
+- **Lớp:*CNTT4*
 - **Link repository GitHub:** https://github.com/khanhh89/HN-KS24-CNTT4_AIDD_Hackathon01
 - **Hệ điều hành:** Windows
 - **Phiên bản Java, Node.js:** Java 17.0.12 LTS, Node.js v24.21.0
