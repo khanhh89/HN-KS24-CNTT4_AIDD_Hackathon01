@@ -1,6 +1,7 @@
 package com.deskhub.controller;
 
 import com.deskhub.dto.CreateBookingRequest;
+import com.deskhub.dto.ExtendBookingRequest;
 import com.deskhub.model.Booking;
 import com.deskhub.service.BookingService;
 import java.util.List;
@@ -29,6 +30,18 @@ public class BookingController {
   @PostMapping("/{id}/check-in")
   public Map<String, Booking> checkIn(@PathVariable Long id) {
     return Map.of("booking", bookingService.checkIn(id));
+  }
+
+  @PostMapping("/{id}/extend")
+  public Map<String, Object> extendBooking(
+      @PathVariable Long id,
+      @RequestBody(required = false) ExtendBookingRequest request) {
+    return bookingService.extendBooking(id, request);
+  }
+
+  @GetMapping("/{id}/extensions")
+  public Map<String, Object> getExtensionHistory(@PathVariable Long id) {
+    return Map.of("history", bookingService.getExtensionHistory(id));
   }
 
   @PostMapping
