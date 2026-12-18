@@ -14,12 +14,21 @@ export async function fetchZones() {
   return parseResponse(await fetch("/api/zones"));
 }
 
-export async function fetchBookings({ status = "", q = "" } = {}) {
+export async function fetchBookings({ status = "", q = "", zoneType = "" } = {}) {
   const params = new URLSearchParams();
   if (status) params.set("status", status);
   if (q) params.set("q", q);
+  if (zoneType) params.set("zoneType", zoneType);
   const query = params.toString();
   return parseResponse(await fetch(`/api/bookings${query ? `?${query}` : ""}`));
+}
+
+export async function checkInBooking(id) {
+  return parseResponse(
+    await fetch(`/api/bookings/${id}/check-in`, {
+      method: "POST",
+    })
+  );
 }
 
 export async function createBooking(payload) {

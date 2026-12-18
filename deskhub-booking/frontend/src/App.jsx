@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createBooking, fetchBookings, fetchHealth, fetchZones } from "./api/bookingsApi";
+import { checkInBooking, createBooking, fetchBookings, fetchHealth, fetchZones } from "./api/bookingsApi";
 
 const INITIAL_FORM = {
   zoneId: "1",
@@ -22,7 +22,7 @@ export default function App() {
   const [zones, setZones] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
-  const [filters, setFilters] = useState({ status: "", q: "" });
+  const [filters, setFilters] = useState({ status: "", q: "", zoneType: "" });
   const [banner, setBanner] = useState(null);
 
   async function refreshList(nextFilters = filters) {
@@ -58,6 +58,16 @@ export default function App() {
     const next = { ...filters, [field]: value };
     setFilters(next);
     refreshList(next);
+  }
+
+  async function handleCheckIn(id) {
+    try {
+      await checkInBooking(id);
+      setBanner({ type: "ok", text: `Đã check-in đơn #${id}` });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
   }
 
   return (
@@ -101,12 +111,18 @@ export default function App() {
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
+          <select value={filters.zoneType} onChange={(e) => changeFilter("zoneType", e.target.value)}>
+            <option value="">Tất cả loại khu</option>
+            <option value="OPEN">OPEN</option>
+            <option value="QUIET">QUIET</option>
+            <option value="PRIVATE">PRIVATE</option>
+          </select>
           <input placeholder="Tìm tên khách" value={filters.q} onChange={(e) => changeFilter("q", e.target.value)} />
         </div>
         <table>
           <thead>
             <tr>
-              <th>ID</th><th>Khu</th><th>Khách</th><th>Thời gian</th><th>Tiền thuê</th><th>Cọc</th><th>Trạng thái</th>
+              <th>ID</th><th>Khu</th><th>Khách</th><th>Thời gian</th><th>Tiền thuê</th><th>Cọc</th><th>Trạng thái</th><th>Hành động</th>
             </tr>
           </thead>
           <tbody>
@@ -119,6 +135,13 @@ export default function App() {
                 <td>{money(booking.bookingFee + booking.extensionFee)}</td>
                 <td>{money(booking.deposit)}</td>
                 <td>{STATUS_LABELS[booking.status] || booking.status}</td>
+                <td>
+                  {booking.status === "RESERVED" && (
+                    <button type="button" onClick={() => handleCheckIn(booking.id)}>
+                      Check-in
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
