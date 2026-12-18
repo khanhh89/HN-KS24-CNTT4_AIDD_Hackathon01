@@ -1,5 +1,6 @@
 package com.deskhub.service;
 
+import com.deskhub.dto.CheckOutRequest;
 import com.deskhub.dto.CreateBookingRequest;
 import com.deskhub.dto.ExtendBookingRequest;
 import com.deskhub.exception.ApiException;
@@ -12,8 +13,10 @@ import com.deskhub.repository.BookingExtensionRepository;
 import com.deskhub.repository.BookingRepository;
 import com.deskhub.repository.ZoneRepository;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
@@ -204,6 +207,83 @@ public class BookingService {
 
     List<BookingExtension> history = bookingExtensionRepository.findByBookingIdOrderByIdAsc(saved.getId());
     return Map.of("booking", saved, "fee", fee, "history", history);
+  }
+
+  @Transactional
+  public Booking checkOut(Long id, CheckOutRequest request) {
+    if (request == null || request.getCardReturned() == null || !request.getCardReturned().isBoolean()) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "cardReturned must be a boolean");
+    }
+    boolean cardReturned = request.getCardReturned().asBoolean();
+
+    Booking booking = bookingRepository.findByIdForUpdate(id)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+    if (booking.getStatus() != BookingStatus.ACTIVE) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only ACTIVE bookings can check out");
+    }
+
+    LocalDate today = getToday();
+    long overstayDays = Math.max(0, ChronoUnit.DAYS.between(booking.getEndDate(), today));
+    int overstayFee = (int) (booking.getZone().getDailyRate() * Math.min(overstayDays, 3));
+    int cardFee = cardReturned ? 0 : 200000;
+    int totalDeduction = overstayFee + cardFee;
+    int deposit = booking.getDeposit();
+
+    int refundAmount = deposit >= totalDeduction ? deposit - totalDeduction : 0;
+    int extraCharge = deposit < totalDeduction ? totalDeduction - deposit : 0;
+
+    booking.setOverstayFee(overstayFee);
+    booking.setCardFee(cardFee);
+    booking.setRefundAmount(refundAmount);
+    booking.setExtraCharge(extraCharge);
+    booking.setStatus(BookingStatus.COMPLETED);
+    booking.setCheckoutDate(today);
+
+    return bookingRepository.save(booking);
+  }
+
+  public Map<String, Object> getMonthlyReport(String month) {
+    if (month == null || !month.matches("^\\d{4}-\\d{2}$")) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "month must be in YYYY-MM format");
+    }
+    YearMonth targetMonth;
+    try {
+      targetMonth = YearMonth.parse(month);
+    } catch (DateTimeParseException ex) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid month value");
+    }
+
+    List<Booking> completedInMonth = bookingRepository.findAllByOrderByIdAsc().stream()
+        .filter(b -> b.getStatus() == BookingStatus.COMPLETED)
+        .filter(b -> b.getCheckoutDate() != null && YearMonth.from(b.getCheckoutDate()).equals(targetMonth))
+        .toList();
+
+    List<Map<String, Object>> zones = new ArrayList<>();
+    long totalBookings = 0;
+    long totalRevenue = 0;
+
+    for (ZoneType zt : List.of(ZoneType.OPEN, ZoneType.QUIET, ZoneType.PRIVATE)) {
+      List<Booking> group = completedInMonth.stream()
+          .filter(b -> b.getZone() != null && b.getZone().getZoneType() == zt)
+          .toList();
+      long count = group.size();
+      long revenue = group.stream()
+          .mapToLong(b -> (long) b.getBookingFee() + b.getExtensionFee() + b.getOverstayFee() + b.getCardFee())
+          .sum();
+      zones.add(Map.of(
+          "zoneType", zt.name(),
+          "bookingCount", count,
+          "revenue", revenue));
+      totalBookings += count;
+      totalRevenue += revenue;
+    }
+
+    return Map.of(
+        "month", month,
+        "zones", zones,
+        "totalBookings", totalBookings,
+        "totalRevenue", totalRevenue);
   }
 
   /** True when on at least one day of the period every seat of the zone is held by another booking. */
